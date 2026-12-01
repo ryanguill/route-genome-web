@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Route Genome</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="boundaries.js"></script>
+  <script defer src="demo.js"></script>
+  <script defer src="viewer.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <div>
+        <h1>Route Genome</h1>
+        <p>Watch random triplets evolve into a cross-country tour.</p>
+      </div>
+      <div class="run-controls">
+        <span id="source">Java demo · seed 42</span>
+        <label class="sr-only" for="map-choice">City map</label>
+        <select id="map-choice">
+          <option value="classic">Classic · 20 cities</option>
+          <option value="states">Lower 48 · 48 cities</option>
+        </select>
+        <label class="sr-only" for="experiment">Solver experiment</label>
+        <select id="experiment">
+          <option value="baseline">Baseline</option>
+          <option value="fitness">Coverage-first fitness</option>
+          <option value="inversion">Fitness + inversion</option>
+          <option value="tournament" selected>Fitness + inversion + tournament</option>
+        </select>
+        <button id="live" type="button">Run live</button>
+        <label class="file-button">Open replay<input id="file" type="file" accept=".gats,.tsv,.txt"></label>
+      </div>
+    </header>
+    <details id="run-settings" class="run-settings">
+      <summary>Run settings</summary>
+      <form id="run-settings-form">
+        <fieldset id="run-variables" aria-label="Live run settings">
+          <div class="settings-grid">
+            <fieldset>
+              <legend>Population</legend>
+              <label>Individuals<input type="number" name="NUMBER_OF_CHROMOSOMES_PER_GENERATION" value="1000" min="50" max="10000" required></label>
+              <label>Generation limit<input type="number" name="NUMBER_OF_GENERATIONS_TO_RUN" value="500" min="50" max="5000" required></label>
+              <label>Chromosome length multiplier<input type="number" name="CHROMOSOME_LENGTH_MULTIPLIER" value="6" min="2" max="20" required></label>
+              <label>Seed<input type="text" name="seed" placeholder="Random" pattern="-?[0-9]{1,19}" title="Enter a whole number or leave blank for a random seed." autocomplete="off"></label>
+            </fieldset>
+            <fieldset>
+              <legend>Mutation and shuffle</legend>
+              <label>First mutation (%)<input type="number" name="FIRST_MUTATION_PERCENTAGE" value="10" min="0" max="100" required></label>
+              <label>Second mutation (%)<input type="number" name="SECOND_MUTATION_PERCENTAGE" value="7" min="0" max="100" required></label>
+              <label>Third mutation (%)<input type="number" name="THIRD_MUTATION_PERCENTAGE" value="5" min="0" max="100" required></label>
+              <label>Shuffle odds multiplier<input type="number" name="CHROMOSOME_SHUFFLE_ODDS_MULTIPLIER" value="2" min="0" max="99.9" step="0.1" required></label>
+              <p>Each mutation chance is an independent roll to replace one random gene. Shuffle odds scale with average city coverage.</p>
+            </fieldset>
+            <fieldset data-experiments="inversion tournament">
+              <legend>Inversion</legend>
+              <label>Inversion attempt (%)<input type="number" name="INVERSION_PERCENTAGE" value="10" min="0" max="100" required></label>
+              <p>A successful attempt reverses a segment only if it shortens the tour.</p>
+            </fieldset>
+            <fieldset data-experiments="tournament">
+              <legend>Tournament selection</legend>
+              <label>Candidates per draw<input type="number" name="TOURNAMENT_SIZE" value="3" min="2" max="10" required></label>
+            </fieldset>
+            <fieldset data-experiments="baseline">
+              <legend>Baseline fitness</legend>
+              <label>Duplicate city penalty<input type="number" name="DUPLICATE_LOCATION_SCORE_PENALTY" value="5000" min="0" max="100000" required></label>
+            </fieldset>
+            <fieldset data-experiments="baseline fitness inversion">
+              <legend>Roulette bonuses</legend>
+              <label>First place<input type="number" name="SUPER_INDIVIDUAL_BONUS_FIRST" value="10000" min="0" max="100000" required></label>
+              <label>Second place<input type="number" name="SUPER_INDIVIDUAL_BONUS_SECOND" value="5000" min="0" max="100000" required></label>
+              <label>Third place<input type="number" name="SUPER_INDIVIDUAL_BONUS_THIRD" value="1000" min="0" max="100000" required></label>
+            </fieldset>
+          </div>
+          <div class="settings-footer">
+            <p>Settings apply to the next live run.</p>
+            <button type="reset">Reset defaults</button>
+          </div>
+        </fieldset>
+      </form>
+    </details>
+    <p id="error" role="alert" hidden></p>
+    <section class="overview" aria-label="Evolution replay">
+      <section class="atlas" aria-label="Route map">
+        <div class="map-top">
+          <h2>Tour comparison</h2>
+          <span id="discovered"></span>
+        </div>
+        <div class="map-surface">
+          <canvas id="map" role="img" aria-label="Comparison of the best, generation leader, and optimal routes"></canvas>
+          <div id="missing-rings" aria-hidden="true"></div>
+        </div>
+        <div class="map-bottom">
+          <ul class="legend">
+            <li><label><input id="show-best" type="checkbox" checked><i class="line best-route"></i>Best so far</label></li>
+            <li><label><input id="show-leader" type="checkbox" checked><i class="line"></i>Generation leader</label></li>
+            <li id="map-optimal-legend" hidden><label><input id="show-optimal" type="checkbox" checked><i class="line shortest"></i>Optimal tour</label></li>
+            <li><i class="dot"></i>Undiscovered</li>
+            <li id="map-missing-legend" hidden><i class="missing-ring-key"></i>Missing from best tour</li>
+            <li><i class="dot new"></i>New stop</li>
+          </ul>
+          <a href="https://github.com/topojson/us-atlas" target="_blank" rel="noreferrer">U.S. Census boundaries</a>
+        </div>
+      </section>
+
+      <aside class="log" aria-label="Generation statistics">
+        <div class="generation">
+          <h2>Generation</h2>
+          <p><strong id="generation"></strong> <span id="total"></span></p>
+          <p id="record"></p>
+        </div>
+        <div class="transport">
+          <button id="restart" class="icon" type="button" aria-label="Go to first generation" title="Go to first generation">↤</button>
+          <button id="play" type="button">Play</button>
+          <button id="follow" type="button" hidden>Follow live</button>
+          <label class="sr-only" for="speed">Playback speed</label>
+          <select id="speed">
+            <option value="12">12 gen/s</option>
+            <option value="40" selected>40 gen/s</option>
+            <option value="100">100 gen/s</option>
+          </select>
+        </div>
+        <label class="sr-only" for="timeline">Scrub generations</label>
+        <input type="range" id="timeline" min="1" value="1" max="1">
+        <div class="range-ends"><span>First generation</span><span>Last generation</span></div>
+        <dl class="metrics">
+          <div><dt>Cities on tour</dt><dd id="coverage"></dd></div>
+          <div><dt id="fitness-label">Best fitness</dt><dd id="fitness"></dd></div>
+          <div><dt>Tour length</dt><dd id="distance"></dd></div>
+        </dl>
+        <div id="benchmark" class="benchmark" hidden>
+          <div class="benchmark-numbers">
+            <div><span>Accuracy</span><strong id="accuracy"></strong></div>
+            <div><span>Known optimum</span><strong id="optimum-distance"></strong></div>
+          </div>
+          <p id="accuracy-detail"></p>
+          <button id="optimal-generation" type="button" hidden></button>
+        </div>
+        <div class="history">
+          <h2>Fitness</h2>
+          <canvas id="fitness-chart" class="history-chart" role="img" aria-label="Fitness history"></canvas>
+          <ul class="legend chart-legend">
+            <li><i class="line best-route"></i>Best so far</li>
+            <li><i class="line average"></i>Population mean</li>
+            <li id="shortest-legend" hidden><i class="line shortest"></i>Shortest complete tour</li>
+            <li id="optimal-legend" hidden><i class="line optimal"></i><span id="optimal-legend-value"></span></li>
+          </ul>
+        </div>
+        <div class="history">
+          <h2>City coverage</h2>
+          <canvas id="coverage-chart" class="history-chart" role="img" aria-label="City coverage history"></canvas>
+          <ul class="legend chart-legend">
+            <li><i class="line"></i>Generation max</li>
+            <li><i class="line average"></i>Population mean</li>
+          </ul>
+        </div>
+      </aside>
+    </section>
+
+    <section class="genome" aria-labelledby="genome-title">
+      <div class="genome-heading">
+        <div>
+          <h2 id="genome-title">Winning chromosome</h2>
+          <p id="gene-detail">Focus a city triplet to find its stop on the map.</p>
+        </div>
+        <div class="genome-controls">
+          <ul class="legend">
+            <li><i class="tile"></i>Non-city triplet</li>
+            <li><i class="tile coding"></i>City stop</li>
+            <li><i class="tile repeat"></i>Duplicate city</li>
+          </ul>
+          <label class="sr-only" for="route-mode">Chromosome to show</label>
+          <select id="route-mode">
+            <option value="best">Best so far</option>
+            <option value="leader">Generation leader</option>
+          </select>
+        </div>
+      </div>
+      <div id="genes" aria-label="Triplets in chromosome order"></div>
+    </section>
+
+    <section class="population" aria-labelledby="population-title">
+      <header class="population-heading">
+        <div>
+          <h2 id="population-title">Population phenotypes</h2>
+          <p id="population-detail">Waiting for the first population snapshot.</p>
+        </div>
+        <nav id="population-pages" aria-label="Population pages" hidden>
+          <button id="population-prev" type="button">Previous</button>
+          <span id="population-page"></span>
+          <button id="population-next" type="button">Next</button>
+        </nav>
+      </header>
+      <div id="population-cards"></div>
+    </section>
+  </main>
+</body>
+</html>

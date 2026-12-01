@@ -1,0 +1,348 @@
+{
+  "javaCommit": "1ef321d566e37bf15cba396ac53d0634aae4ea9d",
+  "runs": [
+    {
+      "name": "baseline",
+      "digest": "44c57ab44109fd970b0ec8ed3d88cb367fd4b9e94d4d5ffe96c37fb0b1c1bb0c",
+      "finalGeneration": 100,
+      "firstComplete": 0,
+      "optimalGeneration": 0,
+      "snapshots": [
+        1,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100
+      ],
+      "checkpoints": [
+        {
+          "generation": 1,
+          "bestFitness": 108999.6114990004,
+          "meanFitness": 114829.99611499,
+          "bestDistance": 5999.6114990004035,
+          "leaderFitness": 108999.6114990004,
+          "leaderDistance": 5999.6114990004035,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 50,
+          "bestFitness": 89280.43257407629,
+          "meanFitness": 95778.49718487827,
+          "bestDistance": 10280.432574076289,
+          "leaderFitness": 94076.09430618637,
+          "leaderDistance": 9076.094306186373,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 100,
+          "bestFitness": 88638.41968637893,
+          "meanFitness": 88939.57538831192,
+          "bestDistance": 9638.41968637893,
+          "leaderFitness": 88638.41968637893,
+          "leaderDistance": 9638.41968637893,
+          "shortestCompleteKm": null
+        }
+      ]
+    },
+    {
+      "name": "fitness",
+      "digest": "7e1218825f2dc99be928d9d815bf3561b96db7f9bedf5cdbf1eaf22ba8498072",
+      "finalGeneration": 100,
+      "firstComplete": 0,
+      "optimalGeneration": 0,
+      "snapshots": [
+        1,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100
+      ],
+      "checkpoints": [
+        {
+          "generation": 1,
+          "bestFitness": 1805999.611499,
+          "meanFitness": 1987059.9961149902,
+          "bestDistance": 5999.6114990004035,
+          "leaderFitness": 1805999.611499,
+          "leaderDistance": 5999.6114990004035,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 50,
+          "bestFitness": 1211262.064718,
+          "meanFitness": 1211487.4579334073,
+          "bestDistance": 11262.064718037756,
+          "leaderFitness": 1211262.064718,
+          "leaderDistance": 11262.064718037756,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 100,
+          "bestFitness": 1112968.444938,
+          "meanFitness": 1239359.3135093714,
+          "bestDistance": 12968.444937677014,
+          "leaderFitness": 1112968.444938,
+          "leaderDistance": 12968.444937677014,
+          "shortestCompleteKm": null
+        }
+      ]
+    },
+    {
+      "name": "inversion",
+      "digest": "e05602359cde328542b0396ca99eaf5ee2de6d9a9f48d65af7d4f124332376d4",
+      "finalGeneration": 100,
+      "firstComplete": 0,
+      "optimalGeneration": 0,
+      "snapshots": [
+        1,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100
+      ],
+      "checkpoints": [
+        {
+          "generation": 1,
+          "bestFitness": 1805999.611499,
+          "meanFitness": 1987059.9961149902,
+          "bestDistance": 5999.6114990004035,
+          "leaderFitness": 1805999.611499,
+          "leaderDistance": 5999.6114990004035,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 50,
+          "bestFitness": 1308974.05078,
+          "meanFitness": 1309068.8700769185,
+          "bestDistance": 8974.050779914643,
+          "leaderFitness": 1308974.05078,
+          "leaderDistance": 8974.050779914643,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 100,
+          "bestFitness": 1209637.307234,
+          "meanFitness": 1209806.121733241,
+          "bestDistance": 9637.307234080667,
+          "leaderFitness": 1209637.307234,
+          "leaderDistance": 9637.307234080665,
+          "shortestCompleteKm": null
+        }
+      ]
+    },
+    {
+      "name": "tournament",
+      "digest": "be1ad92e0fb215edffd8b5ebfabb7b42bad98dc5c4b256b17c8f83df2f0c142e",
+      "finalGeneration": 100,
+      "firstComplete": 0,
+      "optimalGeneration": 0,
+      "snapshots": [
+        1,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        90,
+        100
+      ],
+      "checkpoints": [
+        {
+          "generation": 1,
+          "bestFitness": 1805999.611499,
+          "meanFitness": 1987059.9961149902,
+          "bestDistance": 5999.6114990004035,
+          "leaderFitness": 1805999.611499,
+          "leaderDistance": 5999.6114990004035,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 50,
+          "bestFitness": 1210476.869045,
+          "meanFitness": 1222447.4702582913,
+          "bestDistance": 10476.869045244644,
+          "leaderFitness": 1210476.869045,
+          "leaderDistance": 10476.869045244644,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 100,
+          "bestFitness": 1112612.564274,
+          "meanFitness": 1251377.1726836609,
+          "bestDistance": 12612.564273736969,
+          "leaderFitness": 1112612.564274,
+          "leaderDistance": 12612.564273736969,
+          "shortestCompleteKm": null
+        }
+      ]
+    },
+    {
+      "name": "exact optimum stops the tournament at generation 84",
+      "digest": "2cad492b972ee2965aa7443f29d5debaa9a0e0b371d0685a0720575bbca01f7f",
+      "finalGeneration": 84,
+      "firstComplete": 26,
+      "optimalGeneration": 84,
+      "snapshots": [
+        1,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        80,
+        84
+      ],
+      "checkpoints": [
+        {
+          "generation": 1,
+          "bestFitness": 1801325.551507,
+          "meanFitness": 1986125.504425925,
+          "bestDistance": 1325.551506823463,
+          "leaderFitness": 1801325.551507,
+          "leaderDistance": 1325.551506823463,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 26,
+          "bestFitness": 31039.347451009,
+          "meanFitness": 544733.9116549939,
+          "bestDistance": 31039.347451333386,
+          "leaderFitness": 31039.347451009,
+          "leaderDistance": 31039.347451333386,
+          "shortestCompleteKm": 31039.347451333386
+        },
+        {
+          "generation": 42,
+          "bestFitness": 19707.307856017,
+          "meanFitness": 183765.47439917154,
+          "bestDistance": 19707.3078558996,
+          "leaderFitness": 19707.307856017,
+          "leaderDistance": 19707.3078558996,
+          "shortestCompleteKm": 19707.3078558996
+        },
+        {
+          "generation": 84,
+          "bestFitness": 13523.30906602,
+          "meanFitness": 58419.30468602169,
+          "bestDistance": 13523.30906553598,
+          "leaderFitness": 13523.30906602,
+          "leaderDistance": 13523.30906553598,
+          "shortestCompleteKm": 13523.30906553598
+        }
+      ]
+    },
+    {
+      "name": "custom tournament settings and the maximum signed seed",
+      "digest": "3abc3a19ce5cd6216240c39a7c84dd49b7670f18d55e702de91463dca6dc39a5",
+      "finalGeneration": 53,
+      "firstComplete": 0,
+      "optimalGeneration": 0,
+      "snapshots": [
+        1,
+        10,
+        20,
+        30,
+        40,
+        50,
+        53
+      ],
+      "checkpoints": [
+        {
+          "generation": 1,
+          "bestFitness": 1900000,
+          "meanFitness": 1997183.0985915493,
+          "bestDistance": 0,
+          "leaderFitness": 1900000,
+          "leaderDistance": 0,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 27,
+          "bestFitness": 1800982.276173,
+          "meanFitness": 1810744.5869728439,
+          "bestDistance": 982.27617305887,
+          "leaderFitness": 1800982.276173,
+          "leaderDistance": 982.27617305887,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 53,
+          "bestFitness": 1604883.042916,
+          "meanFitness": 1621548.057098057,
+          "bestDistance": 4883.042915512169,
+          "leaderFitness": 1604883.042916,
+          "leaderDistance": 4883.042915512169,
+          "shortestCompleteKm": null
+        }
+      ]
+    },
+    {
+      "name": "custom baseline penalty and bonuses with the minimum signed seed",
+      "digest": "75e06ed93294c88aaa7730fc208eead46e9c43e9ba5a961a1be9350b0311d6b5",
+      "finalGeneration": 55,
+      "firstComplete": 0,
+      "optimalGeneration": 0,
+      "snapshots": [
+        1,
+        10,
+        20,
+        30,
+        40,
+        50,
+        55
+      ],
+      "checkpoints": [
+        {
+          "generation": 1,
+          "bestFitness": 108403.31254155916,
+          "meanFitness": 114827.4426375556,
+          "bestDistance": 5403.31254155915,
+          "leaderFitness": 108403.31254155916,
+          "leaderDistance": 5403.31254155915,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 28,
+          "bestFitness": 91408.40865199937,
+          "meanFitness": 95292.2978630026,
+          "bestDistance": 12408.408651999365,
+          "leaderFitness": 95086.19552871042,
+          "leaderDistance": 10086.195528710416,
+          "shortestCompleteKm": null
+        },
+        {
+          "generation": 55,
+          "bestFitness": 87178.58555726806,
+          "meanFitness": 87500.59389938226,
+          "bestDistance": 14178.585557268045,
+          "leaderFitness": 87178.58555726806,
+          "leaderDistance": 14178.585557268045,
+          "shortestCompleteKm": null
+        }
+      ]
+    }
+  ]
+}
