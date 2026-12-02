@@ -1,6 +1,7 @@
 import { CITY_DISTANCES } from "./city-distances.js";
 import { JavaRandom, nextDown } from "./java-random.js";
 import { STATE_CITIES, STATE_OPTIMUM } from "./state-cities.js";
+import { TourSearch, type TourSearchStats } from "./tour-search.js";
 
 export type Experiment = "baseline" | "fitness" | "inversion" | "tournament";
 export type SimulationMap = "classic" | "states";
@@ -65,6 +66,7 @@ interface GenerationUpdate {
   rows: string[];
   done: boolean;
   birth?: BirthTrace;
+  tourSearch?: TourSearchStats;
 }
 
 const ALPHABET = 26;
@@ -237,6 +239,7 @@ export class Simulation {
   private readonly tournament: boolean;
   private readonly useInversion: boolean;
   private readonly birthBuffer?: BirthBuffer;
+  private readonly tourSearch?: TourSearch;
   private readonly evaluated: BirthStats = { cities: 0, km: 0, duplicates: 0, fitness: 0 };
   private population: Uint16Array;
   private children: Uint16Array;
@@ -249,7 +252,7 @@ export class Simulation {
   private shortestCompleteKm = Number.POSITIVE_INFINITY;
   private shortestCompleteGeneration = 0;
 
-  constructor(settings: RunSettings, captureBirth = false) {
+  constructor(settings: RunSettings, captureBirth = false, trackTours = false) {
     this.random = new JavaRandom(validateSettings(settings));
     this.settings = {
       ...settings,
@@ -271,6 +274,7 @@ export class Simulation {
     this.baseline = settings.experiment === "baseline";
     this.tournament = settings.experiment === "tournament";
     this.useInversion = (this.tournament || settings.experiment === "inversion") && settings.inversionPercentage > 0;
+    if (trackTours) this.tourSearch = new TourSearch();
     if (captureBirth) {
       this.birthBuffer = {
         parentA: new Uint16Array(size),
@@ -319,6 +323,7 @@ export class Simulation {
     for (let chromosome = 0; chromosome < size; chromosome++) {
       const { cities: coverage, km: routeKm, fitness } =
         this.evaluateGenome(this.population, chromosome * this.chromosomeLength);
+      if (coverage === cityCount) this.tourSearch?.add(this.route);
 
       this.scores[chromosome] = fitness;
       meanFitness += fitness;
@@ -363,7 +368,10 @@ export class Simulation {
     if (this.generation === 1 || this.generation % 10 === 0 || this.done) {
       rows.push(this.serializePopulation());
     }
-    return birth ? { rows, done: this.done, birth } : { rows, done: this.done };
+    const update: GenerationUpdate = { rows, done: this.done };
+    if (birth) update.birth = birth;
+    if (this.tourSearch) update.tourSearch = this.tourSearch.snapshot();
+    return update;
   }
 
   // The returned scratch stats may be overwritten by the next evaluation.

@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const num = new Intl.NumberFormat("en-US");
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const scientific = new Intl.NumberFormat("en-US", { notation: "scientific", maximumSignificantDigits: 3 });
 const colors = {
   ink: "#edf4ff", muted: "#a8bad4", route: "#7aa9ff", best: "#ff7489",
   optimal: "#78e6c0", average: "#b2a3e8", fresh: "#ffad76", exploration: "#bd9aff",
@@ -90,14 +91,6 @@ function readRow(run, raw) {
   const leader = decodeChromosome(run, cells[9], gen);
   const chromosome = cells[6] ? (cells[6] === cells[9] ? leader : decodeChromosome(run, cells[6], gen)) : previous?.chromosome;
   if (!chromosome) throw new Error("The first generation needs a winning chromosome.");
-  let recent = previous?.recent || new Map();
-  if (previous?.chromosome !== chromosome) {
-    recent = new Map([...recent].filter(([id, discovered]) => chromosome.stops.has(id) && gen - discovered < 12));
-    for (const id of chromosome.stops.keys()) {
-      if (!previous?.chromosome.stops.has(id)) recent.set(id, gen);
-    }
-  }
-  const newStops = [...recent].filter(([, discovered]) => gen - discovered < 12).map(([id]) => id);
   const shortestKm = cells[10] ? Number(cells[10]) : undefined;
   const shortestGeneration = cells[11] ? Number(cells[11]) : 0;
   if ((shortestKm === undefined) !== (shortestGeneration === 0) ||
@@ -111,7 +104,7 @@ function readRow(run, raw) {
   run.maxFitness = Math.max(run.maxFitness ?? 1, best, mean);
   if (shortestKm !== undefined) run.firstCompleteGeneration ??= gen;
   run.frames.push({
-    gen, best, mean, meanCoverage, maxCoverage, km, chromosome, newStops, recent, leader, leaderScore, leaderKm,
+    gen, best, mean, meanCoverage, maxCoverage, km, chromosome, leader, leaderScore, leaderKm,
     shortestKm, shortestGeneration, population: run.population,
   });
 }
@@ -253,15 +246,12 @@ function drawMap(frame) {
     ["Best so far", frame?.chromosome, colors.best, showBest],
     ["Generation leader", frame?.leader, colors.route, $("show-leader").checked],
   ].filter(([, chromosome, , visible]) => chromosome && visible);
-  $("map-optimal-legend").hidden = !frame || !run.optimum;
-  $("map-missing-legend").hidden = !frame || !showBest;
-  $("map-exploration-legend").hidden = !frame?.population;
+  $("show-optimal").disabled = !frame || !run.optimum;
+  $("show-exploration").disabled = !frame?.population;
   const snapshot = $("show-exploration").checked ? frame?.population : undefined;
-  $("exploration-note").hidden = !snapshot;
-  if (snapshot) $("exploration-note").textContent = "Rarer links are brighter · generation " + num.format(snapshot.generation);
-  const recent = new Set(showBest ? frame?.newStops : []);
+  $("exploration-note").classList.toggle("reserved", !snapshot);
   const state = [run, ...tours.map(([, chromosome, color]) => chromosome.gen + color),
-    snapshot, activeCity, [...recent].join(","), canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio];
+    snapshot, activeCity, canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio];
   if (lastMapDraw?.length === state.length && lastMapDraw.every((previous, i) => previous === state[i])) return;
   lastMapDraw = state;
   const { ctx, width, height } = canvasContext("map");
@@ -343,7 +333,7 @@ function drawMap(frame) {
   for (const city of cities) {
     const [x, y] = pixel(city.point);
     const visited = stops.has(city.id);
-    const emphasis = activeCity === city.id || recent.has(city.id);
+    const emphasis = activeCity === city.id;
     const size = emphasis ? 6.3 : visited ? 4.7 : 3.55;
     mapHitPoints.push({ city, x, y });
     if (emphasis) {
@@ -363,7 +353,7 @@ function drawMap(frame) {
 
   const missing = frame && showBest ? mapHitPoints.filter(({ city }) => !frame.chromosome.stops.has(city.id)) : [];
   drawMissingRings(missing);
-  drawMapLabels(ctx, width, height, stops, recent);
+  drawMapLabels(ctx, width, height, stops);
   if (missing.length) {
     routeLabels.push("Missing from best tour. " + missing.map(({ city }) => city.name + ", " + city.state).join("; "));
   }
@@ -450,7 +440,7 @@ function drawMissingRings(points) {
   }
 }
 
-function drawMapLabels(ctx, width, height, stops, recent) {
+function drawMapLabels(ctx, width, height, stops) {
   const dense = run.cityOrder.length > 26;
   const fontSize = dense ? (width < 600 ? 9 : 10) : 11;
   ctx.font = `600 ${fontSize}px "Avenir Next", Avenir, sans-serif`;
@@ -471,7 +461,7 @@ function drawMapLabels(ctx, width, height, stops, recent) {
 
     for (const point of labeled) {
       const { city, x, y } = point;
-      if (!dense && city.id !== activeCity && !recent.has(city.id) && (width < 425 || !stops.has(city.id))) continue;
+      if (!dense && city.id !== activeCity && (width < 425 || !stops.has(city.id))) continue;
       const labelWidth = ctx.measureText(city.name).width;
       const options = [[x + 8, y - 9], [x - labelWidth - 8, y - 9], [x + 8, y + 10], [x - labelWidth - 8, y + 10]];
       if (dense) {
@@ -520,12 +510,18 @@ function drawMapLabels(ctx, width, height, stops, recent) {
   }
 }
 
-function drawChart(id, coverage) {
+function chartInsets(expanded) {
+  return expanded ? { left: 52, right: 18, top: 18, bottom: 29 }
+    : { left: 33, right: 7, top: 14, bottom: 11 };
+}
+
+function drawChart(id, coverage, expanded = false) {
   const { ctx, width, height } = canvasContext(id);
-  const left = 33;
-  const right = width - 7;
-  const top = 14;
-  const bottom = height - 11;
+  const insets = chartInsets(expanded);
+  const { left, top } = insets;
+  const right = width - insets.right;
+  const bottom = height - insets.bottom;
+  if (run.preview || !run.frames.length || right <= left || bottom <= top) return;
   const frames = run.frames;
   const count = run.total || frames.length;
   const max = coverage ? run.cities.size : run.maxFitness;
@@ -535,9 +531,9 @@ function drawChart(id, coverage) {
   const keyB = coverage ? "meanCoverage" : "mean";
   const optimum = coverage ? undefined : run.optimum;
 
-  ctx.font = "10px monospace";
+  ctx.font = expanded ? "12px monospace" : "10px monospace";
   ctx.textBaseline = "middle";
-  for (const factor of [0, 0.5, 1]) {
+  for (const factor of expanded ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1]) {
     const value = max * factor;
     const label = value >= 1000 ? Math.round(value / 1000) + "k" : Math.round(value);
     const row = y(value);
@@ -547,6 +543,17 @@ function drawChart(id, coverage) {
     ctx.stroke();
     ctx.fillStyle = colors.muted;
     ctx.fillText(label, 0, row);
+  }
+  if (expanded) {
+    const intervals = count === 1 ? 0 : Math.min(count - 1, width < 500 ? 3 : 6);
+    for (let tick = 0; tick <= intervals; tick++) {
+      const frameIndex = intervals ? Math.round(tick * (count - 1) / intervals) : 0;
+      const xTick = x(frameIndex);
+      ctx.fillStyle = colors.muted;
+      ctx.textAlign = tick === 0 ? "left" : tick === intervals ? "right" : "center";
+      ctx.fillText(num.format(frameIndex + 1), xTick, bottom + 15);
+    }
+    ctx.textAlign = "left";
   }
   if (optimum) {
     const optimumY = y(optimum.km - optimum.adjustment);
@@ -571,7 +578,7 @@ function drawChart(id, coverage) {
   }
   for (const [value, color, start] of series) {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = expanded ? 2 : 1.5;
     ctx.beginPath();
     ctx.moveTo(x(start), y(value(frames[start])));
     for (let i = start + sampleEvery; i < frames.length; i += sampleEvery) ctx.lineTo(x(i), y(value(frames[i])));
@@ -627,7 +634,6 @@ function updateGeneDetail(frame) {
 }
 
 function renderGenome(frame) {
-  const fresh = new Set(frame.newStops);
   if (displayedChromosome !== frame.chromosome) {
     const focusedCity = document.activeElement?.dataset.city;
     const fragment = document.createDocumentFragment();
@@ -651,26 +657,26 @@ function renderGenome(frame) {
     displayedChromosome = frame.chromosome;
     if (focusedCity) $("genes").querySelector(`[data-city="${focusedCity}"]`)?.focus({ preventScroll: true });
   }
-  for (const button of $("genes").querySelectorAll(".coding")) {
-    button.classList.toggle("found", fresh.has(button.dataset.city));
-  }
   updateGeneDetail(frame);
 }
 
 function visibleFrame() {
   const frame = run.frames[index];
   return $("route-mode").value === "leader"
-    ? { ...frame, chromosome: frame.leader, km: frame.leaderKm, best: frame.leaderScore, newStops: [] }
+    ? { ...frame, chromosome: frame.leader, km: frame.leaderKm, best: frame.leaderScore }
     : frame;
 }
 
 function render() {
   if (!run) return;
-  for (const id of ["restart", "play", "speed", "timeline", "route-mode"]) {
+  for (const id of ["restart", "timeline", "route-mode"]) {
     $(id).disabled = Boolean(run.preview);
   }
+  $("play").disabled = Boolean(run.preview) || (Boolean(liveWorker) && following);
+  $("speed").disabled = Boolean(run.preview || liveWorker);
   if (run.preview) {
-    $("explain-birth").hidden = true;
+    $("explain-birth").classList.add("reserved");
+    $("explain-birth").disabled = true;
     $("generation").textContent = "—";
     $("total").textContent = "";
     $("record").textContent = "Run live to evolve a tour.";
@@ -680,14 +686,12 @@ function render() {
     $("timeline").removeAttribute("aria-valuetext");
     $("coverage").textContent = "0 / " + run.cities.size;
     $("distance").textContent = $("fitness").textContent = "—";
-    $("discovered").textContent = "";
     $("genes").replaceChildren();
     updateGeneDetail();
     renderBenchmark({});
-    $("shortest-legend").hidden = $("optimal-legend").hidden = true;
+    renderTourSearch();
     renderPopulation();
-    canvasContext("fitness-chart");
-    canvasContext("coverage-chart");
+    renderCharts();
     drawMap();
     return;
   }
@@ -699,7 +703,9 @@ function render() {
   $("total").textContent = "/ " + num.format(total);
   $("record").textContent = leaderMode ? "Showing this generation’s fittest individual"
     : "Best fitness recorded in generation " + num.format(frame.chromosome.gen);
-  $("explain-birth").hidden = leaderMode || !run.births.has(frame.chromosome.gen);
+  const canExplain = !leaderMode && run.births.has(frame.chromosome.gen);
+  $("explain-birth").classList.toggle("reserved", !canExplain);
+  $("explain-birth").disabled = !canExplain;
   birthInspector.updateNavigation(run);
   $("fitness-label").textContent = leaderMode ? "Leader fitness" : "Best fitness";
   $("genome-title").textContent = leaderMode ? "Generation leader chromosome" : "Winning chromosome";
@@ -709,35 +715,73 @@ function render() {
   $("coverage").textContent = frame.chromosome.stops.size + " / " + run.cities.size;
   $("distance").textContent = frame.chromosome.stops.size > 1 ? decimal.format(frame.km) + " km" : "—";
   $("fitness").textContent = decimal.format(frame.best);
-  const newStops = $("show-best").checked ? run.frames[index].newStops : [];
-  $("discovered").textContent = newStops.length
-    ? "New " + (newStops.length === 1 ? "stop" : "stops") + " · " + newStops.map((id) => run.cities.get(id).name).join(", ")
-    : "";
   renderBenchmark(frame);
+  renderTourSearch(frame.tourSearch);
   renderGenome(frame);
   renderPopulation(frame.population);
   drawMap(run.frames[index]);
-  drawChart("fitness-chart", false);
-  drawChart("coverage-chart", true);
+  renderCharts();
 }
 
 function renderBenchmark(frame) {
   const optimum = run.optimum;
-  $("benchmark").hidden = $("optimal-legend").hidden = $("shortest-legend").hidden = !optimum;
-  if (!optimum) return;
-
-  const label = decimal.format(optimum.km) + " km";
-  const reached = run.optimalGeneration && frame.gen >= run.optimalGeneration;
-  const accuracy = reached ? 100 : Math.min(99.99, (optimum.km / frame.shortestKm) * 100);
+  const label = optimum ? decimal.format(optimum.km) + " km" : "—";
+  const reached = Boolean(optimum && run.optimalGeneration && frame.gen >= run.optimalGeneration);
+  const accuracy = reached ? 100 : Math.min(99.99, (optimum?.km / frame.shortestKm) * 100);
   $("optimum-distance").textContent = label;
-  $("optimal-legend-value").textContent = "Optimal tour · " + label;
-  $("accuracy").textContent = frame.shortestKm ? accuracy.toFixed(2) + "%" : "—";
-  $("accuracy-detail").textContent = frame.shortestKm
+  for (const item of benchmarkSeries) item.classList.toggle("reserved", !optimum);
+  for (const value of optimalLegendValues) value.textContent = "Optimal tour · " + label;
+  $("accuracy").textContent = optimum && frame.shortestKm ? accuracy.toFixed(2) + "%" : "—";
+  $("accuracy-detail").textContent = !optimum ? "No known optimum for this replay." : frame.shortestKm
     ? "Shortest complete tour · " + decimal.format(frame.shortestKm) + " km"
     : "Waiting for a complete tour.";
-  $("benchmark").classList.toggle("reached", Boolean(reached));
-  $("optimal-generation").hidden = !reached;
+  $("benchmark").classList.toggle("reached", reached);
+  $("optimal-generation").classList.toggle("reserved", !reached);
+  $("optimal-generation").disabled = !reached;
   if (reached) $("optimal-generation").textContent = "Optimal tour reached in gen " + num.format(run.optimalGeneration);
+}
+
+function prepareTourSearch(cityCount) {
+  // Once a start city is fixed, every remaining order is enumerated twice.
+  let total = 1n;
+  for (let i = 2; i < cityCount; i++) total *= BigInt(i);
+  if (cityCount > 2) total /= 2n;
+  const digits = total.toString();
+  const leading = digits.slice(0, 15);
+  const scaleLimit = Math.log10(Number(leading)) + digits.length - leading.length;
+  $("possible-tours").textContent = total < 1_000_000n ? num.format(total) : scientific.format(total);
+  const fullLabel = digits.length < 100 ? num.format(total) : scientific.format(total);
+  $("possible-tours").title = fullLabel;
+  $("possible-tours").setAttribute("aria-label", fullLabel);
+  const ticks = [];
+  const makeTick = (text, position) => {
+    const tick = document.createElement("span");
+    tick.textContent = text;
+    tick.style.left = position + "%";
+    return tick;
+  };
+  ticks.push(makeTick("1", 0));
+  const interval = Math.ceil(scaleLimit / 4);
+  for (let exponent = interval; exponent > 0 && exponent < scaleLimit - interval / 2; exponent += interval) {
+    ticks.push(makeTick("10" + String(exponent).replace(/\d/g, (digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[digit]), exponent / scaleLimit * 100));
+  }
+  ticks.push(makeTick("All tours", 100));
+  $("tour-search-ticks").replaceChildren(...ticks);
+  return { total: Number(total), scaleLimit };
+}
+
+function renderTourSearch(stats) {
+  const { total, scaleLimit } = run.tourSpace;
+  const count = stats?.unique ?? 0;
+  const prefix = stats?.estimated ? "≈" : "";
+  $("unique-tours").textContent = stats ? prefix + num.format(count) : "—";
+  $("complete-evaluations").textContent = stats ? num.format(stats.evaluated) : "—";
+  $("tour-share").textContent = stats ? prefix + (count ? scientific.format(count / total * 100) : "0") + "%" : "—";
+  $("tour-search-marker").hidden = count === 0;
+  if (count) $("tour-search-marker").style.left = (scaleLimit ? Math.min(1, Math.log10(count) / scaleLimit) * 100 : 100) + "%";
+  $("tour-search-note").textContent = !stats ? "Start a live run to count the tours it tries."
+    : stats.estimated ? "Large runs use a bounded-memory estimate."
+    : count ? "Cumulative through the selected generation." : "Waiting for the first complete tour.";
 }
 
 function renderPopulation(snapshot) {
@@ -746,8 +790,9 @@ function renderPopulation(snapshot) {
   displayedPopulation = snapshot;
   displayedPopulationPage = populationPage;
 
-  $("population-pages").hidden = !snapshot;
+  $("population-pages").classList.toggle("reserved", !snapshot);
   if (!snapshot) {
+    $("population-prev").disabled = $("population-next").disabled = true;
     $("population-detail").textContent = run.version === 2
       ? "This replay was recorded without population snapshots."
       : "Waiting for the first population snapshot.";
@@ -813,31 +858,40 @@ function seek(next) {
 function showRun(nextRun, name, frame = 0) {
   birthInspector.hide();
   run = nextRun;
+  run.tourSpace = prepareTourSearch(run.cities.size);
   index = frame;
   activeCity = undefined;
   displayedChromosome = undefined;
   displayedPopulationPage = undefined;
   populationPage = 0;
-  $("source").textContent = name;
+  setSource(name);
+  if (chartsDialog.open && !run.frames.length) chartsDialog.close();
   render();
+}
+
+function setSource(name) {
+  $("source").textContent = $("source").title = name;
 }
 
 function setError(message = "") {
   $("error").textContent = message;
+  $("error").title = message;
   $("error").hidden = !message;
 }
 
 function setFollowing(value) {
   following = value;
   $("follow").hidden = !liveWorker || following;
-  $("play").hidden = Boolean(liveWorker);
-  $("speed").hidden = Boolean(liveWorker);
+  $("play").hidden = Boolean(liveWorker) && !following;
+  $("play").disabled = Boolean(run?.preview) || (Boolean(liveWorker) && following);
+  $("play").textContent = liveWorker && following ? "Live" : playing ? "Pause" : "Play";
+  $("speed").disabled = Boolean(run?.preview || liveWorker);
 }
 
 function stopPlayback() {
   playing = false;
   cancelAnimationFrame(playbackAnimation);
-  $("play").textContent = "Play";
+  $("play").textContent = liveWorker && following ? "Live" : "Play";
 }
 
 function showExperimentSettings() {
@@ -948,7 +1002,7 @@ function startLiveRun() {
 
   function fail(message) {
     if (liveWorker !== worker) return;
-    if (run === incoming) $("source").textContent = "Run interrupted · " + description;
+    if (run === incoming) setSource("Run interrupted · " + description);
     setError(message);
     stopLiveRun();
   }
@@ -963,6 +1017,7 @@ function startLiveRun() {
       if (data.type === "error") throw new Error(data.message);
       for (const row of data.rows) readRow(incoming, row);
       if (data.birth) incoming.births.set(data.birth.generation, data.birth);
+      if (data.tourSearch) incoming.frames.at(-1).tourSearch = data.tourSearch;
 
       if (incoming.frames.length) {
         if (run !== incoming) showRun(incoming, "Live · " + description);
@@ -978,7 +1033,7 @@ function startLiveRun() {
         }
         incoming.total = last.gen;
         render();
-        $("source").textContent = (reachedOptimum ? "Optimum reached" : "Run complete") + " · " + description;
+        setSource((reachedOptimum ? "Optimum reached" : "Run complete") + " · " + description);
         stopLiveRun();
       }
     } catch (error) {
@@ -1020,7 +1075,7 @@ $("file").addEventListener("change", async () => {
 $("live").addEventListener("click", () => {
   if (liveWorker) {
     stopLiveRun();
-    $("source").textContent = $("source").textContent.replace("Live ·", "Run stopped ·");
+    setSource($("source").textContent.replace("Live ·", "Run stopped ·"));
   } else startLiveRun();
 });
 $("timeline").addEventListener("input", (event) => {
@@ -1057,13 +1112,50 @@ function scrubTo(next) {
   seek(next);
 }
 
-for (const id of ["fitness-chart", "coverage-chart"]) {
+const chartsDialog = $("charts-dialog");
+const chartTriggers = document.querySelectorAll(".chart-trigger");
+const chartsTimeline = $("charts-timeline");
+for (const [legendId, expandedId] of [["fitness-legend", "expanded-fitness"], ["coverage-legend", "expanded-coverage"]]) {
+  const legend = $(legendId).cloneNode(true);
+  legend.removeAttribute("id");
+  $(expandedId).after(legend);
+}
+const benchmarkSeries = document.querySelectorAll(".benchmark-series");
+const optimalLegendValues = document.querySelectorAll(".optimal-legend-value");
+
+function renderCharts() {
+  const ready = !run.preview && run.frames.length > 0;
+  for (const trigger of chartTriggers) trigger.disabled = !ready;
+  drawChart("fitness-chart", false);
+  drawChart("coverage-chart", true);
+  if (!chartsDialog.open || !ready) return;
+  const frame = run.frames[index];
+  const total = run.total || run.frames.length;
+  $("charts-generation").textContent = "Generation " + num.format(frame.gen) + " / " + num.format(total);
+  chartsTimeline.max = run.frames.length;
+  chartsTimeline.value = frame.gen;
+  chartsTimeline.setAttribute("aria-valuetext", $("timeline").getAttribute("aria-valuetext"));
+  drawChart("expanded-fitness", false, true);
+  drawChart("expanded-coverage", true, true);
+}
+
+for (const trigger of chartTriggers) {
+  trigger.addEventListener("click", () => {
+    chartsDialog.showModal();
+    renderCharts();
+  });
+}
+chartsTimeline.addEventListener("input", (event) => scrubTo(Number(event.target.value) - 1));
+for (const id of ["expanded-fitness", "expanded-coverage"]) {
   $(id).addEventListener("click", (event) => {
     if (!run?.frames.length) return;
     const rect = $(id).getBoundingClientRect();
-    const fraction = (event.clientX - rect.left - 33) / (rect.width - 40);
-    scrubTo(Math.round(fraction * (run.total - 1)));
+    const { left, right } = chartInsets(true);
+    const fraction = (event.clientX - rect.left - left) / (rect.width - left - right);
+    scrubTo(Math.round(fraction * ((run.total || run.frames.length) - 1)));
   });
+}
+for (const id of ["fitness-chart", "coverage-chart", "expanded-fitness", "expanded-coverage"]) {
   new ResizeObserver(scheduleRender).observe($(id));
 }
 $("optimal-generation").addEventListener("click", () => scrubTo(run.optimalGeneration - 1));

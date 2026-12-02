@@ -11,12 +11,22 @@ const settings = {
 
 test("record birth traces match the replay and leave seeded outcomes unchanged", () => {
   const plain = new Simulation(settings);
-  const traced = new Simulation(settings, true);
+  const traced = new Simulation(settings, true, true);
   const observedStages = new Set();
+  let tracked = { evaluated: 0, unique: 0 };
 
   for (let generation = 1; generation <= settings.generationLimit; generation++) {
-    const { rows, done, birth } = traced.nextGeneration();
+    const { rows, done, birth, tourSearch } = traced.nextGeneration();
     assert.deepEqual(plain.nextGeneration(), { rows, done });
+    assert.ok(tourSearch.evaluated >= tracked.evaluated);
+    assert.ok(tourSearch.evaluated <= generation * settings.populationSize);
+    assert.ok(tourSearch.unique >= tracked.unique && tourSearch.unique <= tourSearch.evaluated);
+    const population = rows[1]?.split("\t").slice(2);
+    if (population) {
+      const complete = population.filter((route) => route.length === 20).length;
+      assert.equal(tourSearch.evaluated - tracked.evaluated, complete);
+    }
+    tracked = tourSearch;
     const result = rows[0].split("\t");
     assert.equal(Boolean(birth), generation > 1 && Boolean(result[7]));
 

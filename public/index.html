@@ -19,7 +19,10 @@
         <p>Watch random triplets evolve into a cross-country tour.</p>
       </div>
       <div class="run-controls">
-        <span id="source">Java demo · seed 42</span>
+        <div class="run-status">
+          <span id="source">Java demo · seed 42</span>
+          <p id="error" role="alert" hidden></p>
+        </div>
         <label class="sr-only" for="map-choice">City map</label>
         <select id="map-choice">
           <option value="classic">Classic · 20 cities</option>
@@ -83,12 +86,10 @@
         </fieldset>
       </form>
     </details>
-    <p id="error" role="alert" hidden></p>
     <section class="overview" aria-label="Evolution replay">
       <section class="atlas" aria-label="Route map">
         <div class="map-top">
           <h2>Tour comparison</h2>
-          <span id="discovered"></span>
         </div>
         <div class="map-surface">
           <canvas id="map" role="img" aria-label="Comparison of the best, generation leader, and optimal routes"></canvas>
@@ -98,28 +99,33 @@
           <ul class="legend">
             <li><label><input id="show-best" type="checkbox" checked><i class="line best-route"></i>Best so far</label></li>
             <li><label><input id="show-leader" type="checkbox" checked><i class="line"></i>Generation leader</label></li>
-            <li id="map-optimal-legend" hidden><label><input id="show-optimal" type="checkbox" checked><i class="line shortest"></i>Optimal tour</label></li>
-            <li id="map-exploration-legend" hidden><label><input id="show-exploration" type="checkbox" checked><i class="line exploration"></i>Population exploration</label></li>
+            <li><label><input id="show-optimal" type="checkbox" checked disabled><i class="line shortest"></i>Optimal tour</label></li>
+            <li><label><input id="show-exploration" type="checkbox" checked disabled><i class="line exploration"></i>Population exploration</label></li>
             <li><i class="dot"></i>Undiscovered</li>
-            <li id="map-missing-legend" hidden><i class="missing-ring-key"></i>Missing from best tour</li>
-            <li><i class="dot new"></i>New stop</li>
+            <li><i class="missing-ring-key"></i>Missing from best tour</li>
           </ul>
-          <span id="exploration-note" hidden></span>
-          <a href="https://github.com/topojson/us-atlas" target="_blank" rel="noreferrer">U.S. Census boundaries</a>
+          <div class="map-caption">
+            <span id="exploration-note">Rarer connections are brighter</span>
+            <a href="https://github.com/topojson/us-atlas" target="_blank" rel="noreferrer">U.S. Census boundaries</a>
+          </div>
         </div>
       </section>
 
       <aside class="log" aria-label="Generation statistics">
         <div class="generation">
-          <h2>Generation</h2>
+          <div class="generation-heading">
+            <h2>Generation</h2>
+            <button id="explain-birth" class="reserved" type="button" aria-controls="birth-inspector" disabled>Explain improvement</button>
+          </div>
           <p><strong id="generation"></strong> <span id="total"></span></p>
           <p id="record"></p>
-          <button id="explain-birth" type="button" aria-controls="birth-inspector" hidden>Explain this improvement</button>
         </div>
         <div class="transport">
           <button id="restart" class="icon" type="button" aria-label="Go to first generation" title="Go to first generation">↤</button>
-          <button id="play" type="button">Play</button>
-          <button id="follow" type="button" hidden>Follow live</button>
+          <div class="playback-action">
+            <button id="play" type="button">Play</button>
+            <button id="follow" type="button" hidden>Follow live</button>
+          </div>
           <label class="sr-only" for="speed">Playback speed</label>
           <select id="speed">
             <option value="12">12 gen/s</option>
@@ -135,33 +141,56 @@
           <div><dt id="fitness-label">Best fitness</dt><dd id="fitness"></dd></div>
           <div><dt>Tour length</dt><dd id="distance"></dd></div>
         </dl>
-        <div id="benchmark" class="benchmark" hidden>
+        <div id="benchmark" class="benchmark">
           <div class="benchmark-numbers">
             <div><span>Accuracy</span><strong id="accuracy"></strong></div>
             <div><span>Known optimum</span><strong id="optimum-distance"></strong></div>
           </div>
           <p id="accuracy-detail"></p>
-          <button id="optimal-generation" type="button" hidden></button>
+          <button id="optimal-generation" class="reserved" type="button" disabled>Jump to the optimum</button>
         </div>
         <div class="history">
-          <h2>Fitness</h2>
-          <canvas id="fitness-chart" class="history-chart" role="img" aria-label="Fitness history"></canvas>
-          <ul class="legend chart-legend">
+          <button class="chart-trigger" type="button" aria-label="Expand fitness and city coverage charts" aria-haspopup="dialog" aria-controls="charts-dialog" disabled>
+            <span class="chart-heading"><span class="chart-title">Fitness</span><span class="chart-expand" aria-hidden="true">Expand ↗</span></span>
+            <canvas id="fitness-chart" class="history-chart" aria-hidden="true"></canvas>
+          </button>
+          <ul class="legend chart-legend" id="fitness-legend">
             <li><i class="line best-route"></i>Best so far</li>
             <li><i class="line average"></i>Population mean</li>
-            <li id="shortest-legend" hidden><i class="line shortest"></i>Shortest complete tour</li>
-            <li id="optimal-legend" hidden><i class="line optimal"></i><span id="optimal-legend-value"></span></li>
+            <li class="benchmark-series reserved"><i class="line shortest"></i>Shortest complete tour</li>
+            <li class="benchmark-series reserved"><i class="line optimal"></i><span class="optimal-legend-value">Optimal tour</span></li>
           </ul>
         </div>
         <div class="history">
-          <h2>City coverage</h2>
-          <canvas id="coverage-chart" class="history-chart" role="img" aria-label="City coverage history"></canvas>
-          <ul class="legend chart-legend">
+          <button class="chart-trigger" type="button" aria-label="Expand city coverage and fitness charts" aria-haspopup="dialog" aria-controls="charts-dialog" disabled>
+            <span class="chart-heading"><span class="chart-title">City coverage</span><span class="chart-expand" aria-hidden="true">Expand ↗</span></span>
+            <canvas id="coverage-chart" class="history-chart" aria-hidden="true"></canvas>
+          </button>
+          <ul class="legend chart-legend" id="coverage-legend">
             <li><i class="line"></i>Generation max</li>
             <li><i class="line average"></i>Population mean</li>
           </ul>
         </div>
       </aside>
+    </section>
+
+    <section class="tour-search" aria-labelledby="tour-search-title">
+      <header class="tour-search-heading">
+        <h2 id="tour-search-title">Tour search space</h2>
+        <span>Logarithmic scale</span>
+      </header>
+      <dl class="tour-search-numbers">
+        <div><dt>Unique tours tried</dt><dd id="unique-tours">—</dd></div>
+        <div><dt>Possible tours</dt><dd id="possible-tours">—</dd></div>
+        <div><dt>Share explored</dt><dd id="tour-share">—</dd></div>
+        <div><dt>Complete candidates scored</dt><dd id="complete-evaluations">—</dd></div>
+      </dl>
+      <div class="tour-search-scale" aria-hidden="true">
+        <div class="tour-search-track"><i id="tour-search-marker" hidden></i></div>
+        <div id="tour-search-ticks"></div>
+      </div>
+      <p id="tour-search-note">Start a live run to count the tours it tries.</p>
+      <p>Complete round trips count once, even with a different starting city or travel direction. Partial tours and trial moves within inversion are outside this count.</p>
     </section>
 
     <section id="birth-inspector" class="birth-inspector" aria-labelledby="birth-title" hidden>
@@ -223,14 +252,35 @@
           <h2 id="population-title">Population phenotypes</h2>
           <p id="population-detail">Waiting for the first population snapshot.</p>
         </div>
-        <nav id="population-pages" aria-label="Population pages" hidden>
-          <button id="population-prev" type="button">Previous</button>
-          <span id="population-page"></span>
-          <button id="population-next" type="button">Next</button>
+        <nav id="population-pages" class="reserved" aria-label="Population pages">
+          <button id="population-prev" type="button" disabled>Previous</button>
+          <span id="population-page">1 / 1</span>
+          <button id="population-next" type="button" disabled>Next</button>
         </nav>
       </header>
       <div id="population-cards"></div>
     </section>
   </main>
+  <dialog id="charts-dialog" aria-labelledby="charts-title">
+    <header class="charts-header">
+      <div>
+        <h2 id="charts-title">Evolution history</h2>
+        <p id="charts-generation"></p>
+      </div>
+      <form method="dialog"><button type="submit" autofocus>Close</button></form>
+    </header>
+    <section class="expanded-history" aria-labelledby="expanded-fitness-title">
+      <h3 id="expanded-fitness-title">Fitness</h3>
+      <canvas id="expanded-fitness" class="history-chart" role="img" aria-label="Fitness history. Click to select a generation or use the generation slider below."></canvas>
+    </section>
+    <section class="expanded-history" aria-labelledby="expanded-coverage-title">
+      <h3 id="expanded-coverage-title">City coverage</h3>
+      <canvas id="expanded-coverage" class="history-chart" role="img" aria-label="City coverage history. Click to select a generation or use the generation slider below."></canvas>
+    </section>
+    <div class="charts-controls">
+      <label for="charts-timeline">Generation</label>
+      <input type="range" id="charts-timeline" min="1" max="1" value="1">
+    </div>
+  </dialog>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import { Simulation, type BirthTrace, type RunSettings } from "./solver.js";
+import type { TourSearchStats } from "./tour-search.js";
 
 const scope = self as DedicatedWorkerGlobalScope;
 const generationDelayMs = 25;
@@ -7,7 +8,7 @@ type WorkerRequest = RunSettings | { type: "preview"; map: "states" };
 
 type WorkerUpdate =
   | { type: "preview"; rows: string[] }
-  | { type: "progress"; rows: string[]; done: boolean; birth?: BirthTrace }
+  | { type: "progress"; rows: string[]; done: boolean; birth?: BirthTrace; tourSearch?: TourSearchStats }
   | { type: "error"; message: string };
 
 function post(update: WorkerUpdate) {
@@ -32,7 +33,7 @@ scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
       scope.close();
       return;
     }
-    const simulation = new Simulation(data, true);
+    const simulation = new Simulation(data, true, true);
     const header = simulation.initialRows();
 
     function step() {
