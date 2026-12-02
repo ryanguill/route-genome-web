@@ -20,6 +20,53 @@ export interface RunSettings {
   bonuses: [number, number, number];
 }
 
+export interface BirthStats {
+  cities: number;
+  km: number;
+  duplicates: number;
+  fitness: number;
+}
+
+interface BirthParent {
+  individual: number;
+  genome: string;
+  stats: BirthStats;
+}
+
+interface BirthStage {
+  kind: "crossover" | "mutation" | "shuffle" | "inversion";
+  genome: string;
+  stats: BirthStats;
+  mutations?: { position: number; from: string; to: string }[];
+  gainKm?: number;
+}
+
+export interface BirthTrace {
+  generation: number;
+  individual: number;
+  crossover: number;
+  parents: [BirthParent, BirthParent];
+  stages: BirthStage[];
+}
+
+interface BirthBuffer {
+  parentA: Uint16Array;
+  parentB: Uint16Array;
+  crossover: Uint16Array;
+  // Three accepted replacements at most, each packed as position and new gene.
+  mutations: Uint32Array;
+  mutationCount: Uint8Array;
+  // Three cuts and a packed section order per child. Order zero means no shuffle.
+  shuffle: Uint16Array;
+  inversion: Uint8Array;
+}
+
+interface GenerationUpdate {
+  rows: string[];
+  done: boolean;
+  birth?: BirthTrace;
+}
+
 const ALPHABET = 26;
 const TRIPLET_COUNT = ALPHABET ** 3;
 const A = "A".charCodeAt(0);
@@ -189,6 +236,8 @@ export class Simulation {
   private readonly baseline: boolean;
   private readonly tournament: boolean;
   private readonly useInversion: boolean;
+  private readonly birthBuffer?: BirthBuffer;
+  private readonly evaluated: BirthStats = { cities: 0, km: 0, duplicates: 0, fitness: 0 };
   private population: Uint16Array;
   private children: Uint16Array;
   private routeDuplicates = 0;
@@ -200,7 +249,7 @@ export class Simulation {
   private shortestCompleteKm = Number.POSITIVE_INFINITY;
   private shortestCompleteGeneration = 0;
 
-  constructor(settings: RunSettings) {
+  constructor(settings: RunSettings, captureBirth = false) {
     this.random = new JavaRandom(validateSettings(settings));
     this.settings = {
       ...settings,
@@ -222,6 +271,17 @@ export class Simulation {
     this.baseline = settings.experiment === "baseline";
     this.tournament = settings.experiment === "tournament";
     this.useInversion = (this.tournament || settings.experiment === "inversion") && settings.inversionPercentage > 0;
+    if (captureBirth) {
+      this.birthBuffer = {
+        parentA: new Uint16Array(size),
+        parentB: new Uint16Array(size),
+        crossover: new Uint16Array(size),
+        mutations: new Uint32Array(size * 3),
+        mutationCount: new Uint8Array(size),
+        shuffle: new Uint16Array(size * 4),
+        inversion: new Uint8Array(size),
+      };
+    }
     for (let i = 0; i < this.population.length; i++) {
       this.population[i] = this.random.int(TRIPLET_COUNT);
     }
@@ -236,7 +296,7 @@ export class Simulation {
     return rows;
   }
 
-  nextGeneration(): { rows: string[]; done: boolean } {
+  nextGeneration(): GenerationUpdate {
     if (this.done) {
       return { rows: [], done: true };
     }
@@ -247,9 +307,8 @@ export class Simulation {
     }
 
     const size = this.settings.populationSize;
-    const { distances, unitsPerKm, coverageWeight, duplicateTiebreak, optimum } = this.map;
+    const { optimum } = this.map;
     const cityCount = this.route.length;
-    const closedTourAdjustment = CLOSED_TOUR_ADJUSTMENT * unitsPerKm;
     let meanFitness = 0;
     let meanCoverage = 0;
     let maxCoverage = 0;
@@ -258,25 +317,8 @@ export class Simulation {
     let leaderKm = 0;
 
     for (let chromosome = 0; chromosome < size; chromosome++) {
-      const coverage = this.decodeRoute(this.population, chromosome * this.chromosomeLength);
-      let routeDistance = 0;
-      let weightedDistance = (cityCount - 1) * closedTourAdjustment;
-      if (coverage > 1) {
-        let previous = this.route[coverage - 1];
-        for (let i = 0; i < coverage; i++) {
-          const current = this.route[i];
-          const distance = distances[current * cityCount + previous];
-          weightedDistance -= closedTourAdjustment;
-          weightedDistance += distance;
-          routeDistance += distance;
-          previous = current;
-        }
-      }
-      const routeKm = routeDistance / unitsPerKm;
-      const missing = cityCount - coverage;
-      const fitness = this.baseline
-        ? missing * 1000 + this.routeDuplicates * this.settings.duplicatePenalty + weightedDistance / unitsPerKm
-        : missing * coverageWeight + Math.round(routeKm * 1000000) / 1000000 + this.routeDuplicates * duplicateTiebreak;
+      const { cities: coverage, km: routeKm, fitness } =
+        this.evaluateGenome(this.population, chromosome * this.chromosomeLength);
 
       this.scores[chromosome] = fitness;
       meanFitness += fitness;
@@ -298,12 +340,16 @@ export class Simulation {
     if (this.generation > 1) {
       this.shuffleOdds = meanCoverage * this.settings.shuffleMultiplier;
     }
-    const leaderGenome = this.serializeGenome(leader);
+    const leaderGenome = this.serializeGenome(this.population, leader * this.chromosomeLength);
     let bestGenome = "";
+    let birth: BirthTrace | undefined;
     if (leaderFitness < this.bestFitness) {
       this.bestFitness = leaderFitness;
       this.bestKm = leaderKm;
       bestGenome = leaderGenome;
+      if (this.birthBuffer && this.generation > 1) {
+        birth = this.traceBirth(leader, this.birthBuffer);
+      }
     }
 
     this.done = this.generation === this.settings.generationLimit
@@ -317,7 +363,38 @@ export class Simulation {
     if (this.generation === 1 || this.generation % 10 === 0 || this.done) {
       rows.push(this.serializePopulation());
     }
-    return { rows, done: this.done };
+    return birth ? { rows, done: this.done, birth } : { rows, done: this.done };
+  }
+
+  // The returned scratch stats may be overwritten by the next evaluation.
+  private evaluateGenome(genes: Uint16Array, offset: number): BirthStats {
+    const { distances, unitsPerKm, coverageWeight, duplicateTiebreak } = this.map;
+    const cityCount = this.route.length;
+    const closedTourAdjustment = CLOSED_TOUR_ADJUSTMENT * unitsPerKm;
+    const coverage = this.decodeRoute(genes, offset);
+    let routeDistance = 0;
+    let weightedDistance = (cityCount - 1) * closedTourAdjustment;
+    if (coverage > 1) {
+      let previous = this.route[coverage - 1];
+      for (let i = 0; i < coverage; i++) {
+        const current = this.route[i];
+        const distance = distances[current * cityCount + previous];
+        weightedDistance -= closedTourAdjustment;
+        weightedDistance += distance;
+        routeDistance += distance;
+        previous = current;
+      }
+    }
+    const routeKm = routeDistance / unitsPerKm;
+    const missing = cityCount - coverage;
+    const score = this.evaluated;
+    score.cities = coverage;
+    score.km = routeKm;
+    score.duplicates = this.routeDuplicates;
+    score.fitness = this.baseline
+      ? missing * 1000 + this.routeDuplicates * this.settings.duplicatePenalty + weightedDistance / unitsPerKm
+      : missing * coverageWeight + Math.round(routeKm * 1000000) / 1000000 + this.routeDuplicates * duplicateTiebreak;
+    return score;
   }
 
   private decodeRoute(genes: Uint16Array, offset: number): number {
@@ -365,7 +442,9 @@ export class Simulation {
 
     const random = this.random;
     const chromosomeLength = this.chromosomeLength;
+    const birth = this.birthBuffer;
     for (let offset = 0; offset < this.children.length; offset += chromosomeLength) {
+      const child = offset / chromosomeLength;
       let first: number;
       let second: number;
       if (this.tournament) {
@@ -393,21 +472,44 @@ export class Simulation {
       const suffix = second * chromosomeLength;
       this.children.set(this.population.subarray(prefix, prefix + crossover), offset);
       this.children.set(this.population.subarray(suffix + crossover, suffix + chromosomeLength), offset + crossover);
+      if (birth) {
+        birth.parentA[child] = first;
+        birth.parentB[child] = second;
+        birth.crossover[child] = crossover;
+        birth.shuffle[child * 4 + 3] = 0;
+      }
 
       let mutated = false;
+      let mutationCount = 0;
       for (const chance of this.settings.mutationPercentages) {
         if (random.int(100) < chance) {
           const gene = random.int(TRIPLET_COUNT);
-          this.children[offset + random.int(chromosomeLength)] = gene;
+          const position = random.int(chromosomeLength);
+          this.children[offset + position] = gene;
+          if (birth) {
+            birth.mutations[child * 3 + mutationCount++] = (position << 16) | gene;
+          }
           mutated = true;
         }
       }
       if (!mutated && random.int(100) < this.shuffleOdds) {
-        this.shuffle(offset);
+        const order = this.shuffle(offset);
+        if (birth) {
+          const slot = child * 4;
+          birth.shuffle[slot] = this.cuts[1];
+          birth.shuffle[slot + 1] = this.cuts[2];
+          birth.shuffle[slot + 2] = this.cuts[3];
+          birth.shuffle[slot + 3] = order + 1;
+        }
       }
       const inversion = this.settings.inversionPercentage;
+      let inverted = false;
       if (this.useInversion && (inversion === 10 ? random.int(10) === 0 : random.int(100) < inversion)) {
-        this.improveByInversion(offset);
+        inverted = this.improveByInversion(offset);
+      }
+      if (birth) {
+        birth.mutationCount[child] = mutationCount;
+        birth.inversion[child] = Number(inverted);
       }
     }
 
@@ -445,8 +547,8 @@ export class Simulation {
     return low;
   }
 
-  private shuffle(offset: number): void {
-    const { cuts, sections, random, chromosomeLength, children, shuffleBuffer } = this;
+  private shuffle(offset: number): number {
+    const { cuts, sections, random, chromosomeLength, children } = this;
     cuts[1] = random.int(chromosomeLength - 3);
     cuts[2] = random.range(cuts[1] + 1, chromosomeLength - 2);
     cuts[3] = random.range(cuts[2] + 1, chromosomeLength - 1);
@@ -455,18 +557,28 @@ export class Simulation {
     for (let i = 0; i < sections.length; i++) {
       sections[i] = i;
     }
-    let destination = 0;
+    let order = 0;
     for (let remaining = sections.length; remaining > 0; remaining--) {
       const pick = random.int(remaining);
       const section = sections[pick];
       sections[pick] = sections[remaining - 1];
-      shuffleBuffer.set(children.subarray(offset + cuts[section], offset + cuts[section + 1]), destination);
-      destination += cuts[section + 1] - cuts[section];
+      order |= section << (2 * (sections.length - remaining));
     }
-    children.set(shuffleBuffer, offset);
+    this.applyShuffle(children, offset, cuts, order);
+    return order;
   }
 
-  private improveByInversion(offset: number): void {
+  private applyShuffle(genes: Uint16Array, offset: number, cuts: Uint16Array, order: number): void {
+    let destination = 0;
+    for (let position = 0; position < this.sections.length; position++) {
+      const section = (order >>> (2 * position)) & 3;
+      this.shuffleBuffer.set(genes.subarray(offset + cuts[section], offset + cuts[section + 1]), destination);
+      destination += cuts[section + 1] - cuts[section];
+    }
+    genes.set(this.shuffleBuffer, offset);
+  }
+
+  private improveByInversion(offset: number): boolean {
     const { route, children, invertedCityGenes } = this;
     const { cityCodes, cityIndex, distances, unitsPerKm } = this.map;
     const cityCount = route.length;
@@ -493,7 +605,7 @@ export class Simulation {
       }
     }
     if (start === end) {
-      return;
+      return false;
     }
 
     // Rename all occurrences so a repeat cannot become the first stop out of order.
@@ -508,13 +620,72 @@ export class Simulation {
         children[i] = invertedCityGenes[city];
       }
     }
+    return true;
   }
 
-  private serializeGenome(chromosome: number): string {
-    const offset = chromosome * this.chromosomeLength;
+  private traceBirth(child: number, birth: BirthBuffer): BirthTrace {
+    // The swapped children buffer still holds the previous generation.
+    const previous = this.children;
+    const crossover = birth.crossover[child];
+    const parentA = birth.parentA[child];
+    const parentB = birth.parentB[child];
+    const prefix = parentA * this.chromosomeLength;
+    const suffix = parentB * this.chromosomeLength;
+    const parent = (individual: number, offset: number): BirthParent => ({
+      individual: individual + 1,
+      genome: this.serializeGenome(previous, offset),
+      stats: { ...this.evaluateGenome(previous, offset) },
+    });
+
+    const genome = new Uint16Array(this.chromosomeLength);
+    genome.set(previous.subarray(prefix, prefix + crossover));
+    genome.set(previous.subarray(suffix + crossover, suffix + this.chromosomeLength), crossover);
+    const stage = (kind: BirthStage["kind"], genes: Uint16Array = genome, offset = 0): BirthStage => ({
+      kind,
+      genome: this.serializeGenome(genes, offset),
+      stats: { ...this.evaluateGenome(genes, offset) },
+    });
+    const stages = [stage("crossover")];
+
+    if (birth.mutationCount[child] > 0) {
+      const mutations: NonNullable<BirthStage["mutations"]> = [];
+      for (let i = 0; i < birth.mutationCount[child]; i++) {
+        const edit = birth.mutations[child * 3 + i];
+        const position = edit >>> 16;
+        const gene = edit & 0xffff;
+        mutations.push({ position, from: TRIPLETS[genome[position]], to: TRIPLETS[gene] });
+        genome[position] = gene;
+      }
+      stages.push({ ...stage("mutation"), mutations });
+    }
+
+    const slot = child * 4;
+    const shuffleOrder = birth.shuffle[slot + 3];
+    if (shuffleOrder > 0) {
+      const cuts = new Uint16Array([0, birth.shuffle[slot], birth.shuffle[slot + 1], birth.shuffle[slot + 2], this.chromosomeLength]);
+      this.applyShuffle(genome, 0, cuts, shuffleOrder - 1);
+      stages.push(stage("shuffle"));
+    }
+
+    if (birth.inversion[child]) {
+      const inverted = stage("inversion", this.population, child * this.chromosomeLength);
+      const gainKm = stages[stages.length - 1].stats.km - inverted.stats.km;
+      stages.push({ ...inverted, gainKm });
+    }
+
+    return {
+      generation: this.generation,
+      individual: child + 1,
+      crossover,
+      parents: [parent(parentA, prefix), parent(parentB, suffix)],
+      stages,
+    };
+  }
+
+  private serializeGenome(genes: Uint16Array, offset: number): string {
     const triplets = [];
     for (let i = 0; i < this.chromosomeLength; i++) {
-      triplets.push(TRIPLETS[this.population[offset + i]]);
+      triplets.push(TRIPLETS[genes[offset + i]]);
     }
     return triplets.join("-");
   }

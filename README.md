@@ -25,6 +25,12 @@ multiplier. Lower 48 defaults to 2,000 generations and a 0.8 shuffle multiplier.
 **Open replay** accepts the same version 2 and 3
 `.gats` files as the Java project, plus version 4 for the larger challenge.
 
+During or after a live run, **Explain this improvement** opens the recorded
+birth of the best tour at the selected generation. It shows the two parents,
+the crossover, and any mutations, shuffle, or inversion that actually occurred.
+Older replay files can still be viewed in the map and charts. Birth traces
+are held in memory for the current live run.
+
 Edit the viewer in `public/` and the solver in `src/`. Run `npm run build`
 and refresh the browser to see changes. The output in `dist/` is a static
 site that can be served over HTTP locally or HTTPS when hosted. Set `PORT`

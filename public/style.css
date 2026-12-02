@@ -8,6 +8,7 @@
   --route: #7aa9ff;
   --best-route: #ff7489;
   --optimal-route: #78e6c0;
+  --exploration: #bd9aff;
   --new: #ffad76;
   --water: #0d1a2d;
   --land: #182b45;
@@ -135,6 +136,8 @@ h2 { font-size: .98rem; line-height: 1.2; font-weight: 750; letter-spacing: -.01
   .missing-ring::after { display: none; }
 }
 .line.best-route { background: var(--best-route); }
+.line.exploration { background: var(--exploration); }
+#exploration-note { color: var(--muted); font-size: .7rem; }
 .map-bottom label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .map-bottom input { margin: 0 1px 0 0; accent-color: var(--route); }
 .legend { list-style: none; padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 15px; }
@@ -250,3 +253,83 @@ button:disabled { opacity: .45; cursor: default; }
 .population-card p { color: var(--muted); font-size: .74rem; }
 
 .genome-controls { display: flex; gap: 9px 15px; flex-wrap: wrap; align-items: center; }
+
+#explain-birth { margin-top: 8px; color: #a7f1d7; border-color: #4f957f; }
+.birth-inspector {
+  margin-top: 14px; padding: 17px 19px;
+  border: 1px solid #36576d; border-radius: 10px; background: #111e32;
+  --unexpressed: #273952;
+  --expressed: #86dbd6;
+  --duplicate: #c3a8ef;
+  --changed: #ffd183;
+  --origin-a: #7aa9ff;
+  --origin-b: #f09db0;
+}
+.birth-heading, .birth-heading nav, .birth-stages, .birth-jumps {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px;
+}
+.birth-heading { justify-content: space-between; gap: 12px; }
+#birth-title { font-size: 1.2rem; }
+#birth-caption { margin-top: 4px; color: var(--muted); font-size: .78rem; }
+.birth-stages { margin: 15px 0 8px; }
+.birth-stages button[aria-pressed="true"] {
+  color: #0d2234; background: var(--expressed); border-color: var(--expressed);
+}
+#birth-explanation, #birth-outcome, #birth-gene-detail { font-size: .81rem; line-height: 1.4; }
+#birth-explanation { color: var(--muted); margin-bottom: 12px; }
+.birth-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.birth-stat {
+  padding: 7px 9px; border: 1px solid var(--edge); border-radius: 5px; background: #0d1a2d;
+}
+.birth-stat strong { display: block; font-size: .75rem; }
+.birth-stat span { display: block; margin-top: 4px; color: var(--muted); font: .7rem/1.5 var(--data); }
+.birth-guide { margin-top: 11px; color: var(--muted); font-size: .76rem; }
+.birth-legend { margin: 5px 0 8px; }
+.birth-inspector:not([data-stage="crossover"]) .birth-parent-key { display: none; }
+.birth-key { width: 11px; height: 9px; border-radius: 2px; }
+.birth-key.neutral, .birth-tile.neutral, .birth-segment.neutral { background: var(--unexpressed); }
+.birth-key.expressed, .birth-tile.expressed, .birth-segment.expressed { background: var(--expressed); }
+.birth-key.repeated, .birth-tile.repeated, .birth-segment.repeated { background: var(--duplicate); }
+.birth-key.changed { border: 2px solid var(--changed); }
+.birth-key.parent-a { border-bottom: 3px solid var(--origin-a); }
+.birth-key.parent-b { border-bottom: 3px solid var(--origin-b); }
+.birth-overview-row, .birth-row {
+  display: grid; grid-template-columns: 5.4rem minmax(0, 1fr); align-items: center; gap: 5px;
+}
+.birth-overview-row + .birth-overview-row { margin-top: 2px; }
+.birth-row-label { color: var(--muted); font-size: .73rem; }
+.birth-overview-track { display: flex; height: 7px; overflow: hidden; border-radius: 2px; }
+.birth-segment { flex: 1 1 0; min-width: 0; }
+.birth-segment.changed { background: var(--changed); }
+.birth-jumps { margin: 10px 0 6px; }
+.birth-jumps button { padding: 5px 7px; font-size: .73rem; }
+.birth-viewport { overflow-x: auto; border: 1px solid var(--edge); border-radius: 6px; padding: 4px 6px; }
+.birth-viewport:focus-visible { outline: 2px solid var(--route); outline-offset: 2px; }
+.birth-row { grid-template-columns: 5.4rem auto; gap: 4px; width: max-content; }
+.birth-row .birth-row-label {
+  position: sticky; left: -6px; z-index: 1; height: 100%; display: flex; align-items: center;
+  background: #111e32; padding-left: 8px;
+}
+.birth-track {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 2.15rem; gap: 3px;
+  padding: 3px 0;
+  background: linear-gradient(transparent 22%, #3d536b 23% 27%, transparent 28% 72%, #3d536b 73% 77%, transparent 78%);
+}
+.birth-tile {
+  padding: 4px 1px; border: 1px solid transparent; border-radius: 3px;
+  color: #dce9fa; font: 700 .65rem var(--data);
+}
+.birth-tile.expressed, .birth-tile.repeated { color: #152338; }
+.birth-tile.parent-a { border-bottom: 3px solid var(--origin-a); }
+.birth-tile.parent-b { border-bottom: 3px solid var(--origin-b); }
+.birth-tile.changed { outline: 1px solid var(--changed); outline-offset: -1px; }
+.birth-tile.cut { border-left: 2px solid #edf4ff; }
+.birth-tile[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: -1px; }
+#birth-gene-detail { min-height: 1.2em; margin-top: 7px; color: var(--muted); }
+#birth-outcome { margin-top: 10px; padding-left: 8px; border-left: 2px solid var(--expressed); }
+@media (max-width: 580px) {
+  .birth-inspector { padding-inline: 11px; }
+  .birth-stat { padding-inline: 5px; }
+  .birth-overview-row, .birth-row { grid-template-columns: 4.2rem minmax(0, 1fr); }
+  .birth-row { grid-template-columns: 4.2rem auto; }
+}

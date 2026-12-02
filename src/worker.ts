@@ -1,4 +1,4 @@
-import { Simulation, type RunSettings } from "./solver.js";
+import { Simulation, type BirthTrace, type RunSettings } from "./solver.js";
 
 const scope = self as DedicatedWorkerGlobalScope;
 const generationDelayMs = 25;
@@ -7,7 +7,7 @@ type WorkerRequest = RunSettings | { type: "preview"; map: "states" };
 
 type WorkerUpdate =
   | { type: "preview"; rows: string[] }
-  | { type: "progress"; rows: string[]; done: boolean }
+  | { type: "progress"; rows: string[]; done: boolean; birth?: BirthTrace }
   | { type: "error"; message: string };
 
 function post(update: WorkerUpdate) {
@@ -32,14 +32,14 @@ scope.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
       scope.close();
       return;
     }
-    const simulation = new Simulation(data);
+    const simulation = new Simulation(data, true);
     const header = simulation.initialRows();
 
     function step() {
       try {
-        const { rows, done } = simulation.nextGeneration();
-        post({ type: "progress", rows, done });
-        if (done) scope.close();
+        const update = simulation.nextGeneration();
+        post({ type: "progress", ...update });
+        if (update.done) scope.close();
         else setTimeout(step, generationDelayMs);
       } catch (error) {
         postError(error);

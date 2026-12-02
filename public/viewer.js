@@ -5,7 +5,7 @@ const num = new Intl.NumberFormat("en-US");
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const colors = {
   ink: "#edf4ff", muted: "#a8bad4", route: "#7aa9ff", best: "#ff7489",
-  optimal: "#78e6c0", average: "#b2a3e8", fresh: "#ffad76",
+  optimal: "#78e6c0", average: "#b2a3e8", fresh: "#ffad76", exploration: "#bd9aff",
 };
 const populationPageSize = 24;
 const optimumToleranceKm = 1e-6;
@@ -30,7 +30,7 @@ const mapBounds = states.flat(2).reduce(([minX, minY, maxX, maxY], [x, y]) => [
 ], [Infinity, Infinity, -Infinity, -Infinity]);
 
 function newRun() {
-  return { cities: new Map(), cityOrder: [], frames: [], version: 0 };
+  return { cities: new Map(), cityOrder: [], frames: [], births: new Map(), version: 0 };
 }
 
 function readRow(run, raw) {
@@ -207,6 +207,7 @@ let run;
 let index = 0;
 let activeCity;
 let lastMapDraw;
+let explorationLayer;
 let denseLabelLayout;
 let mapHitPoints = [];
 const missingRingMarkers = new Map();
@@ -224,6 +225,26 @@ let playbackCursor = 0;
 let displayedChromosome;
 let scheduledRender;
 
+const birthInspector = new BirthInspector({
+  selectRecord: openBirthRecord,
+  highlightCity: setActiveCity,
+  close: () => {
+    setActiveCity(undefined);
+    $("explain-birth").focus();
+  },
+});
+
+function openBirthRecord(generation, reveal) {
+  const trace = run.births.get(generation);
+  if (!trace) return;
+  stopPlayback();
+  setFollowing(false);
+  seek(generation - 1);
+  birthInspector.open(run, trace, reveal);
+}
+
+$("explain-birth").addEventListener("click", () => openBirthRecord(run.frames[index].chromosome.gen, true));
+
 function drawMap(frame) {
   const canvas = $("map");
   const showBest = $("show-best").checked;
@@ -234,9 +255,13 @@ function drawMap(frame) {
   ].filter(([, chromosome, , visible]) => chromosome && visible);
   $("map-optimal-legend").hidden = !frame || !run.optimum;
   $("map-missing-legend").hidden = !frame || !showBest;
+  $("map-exploration-legend").hidden = !frame?.population;
+  const snapshot = $("show-exploration").checked ? frame?.population : undefined;
+  $("exploration-note").hidden = !snapshot;
+  if (snapshot) $("exploration-note").textContent = "Rarer links are brighter · generation " + num.format(snapshot.generation);
   const recent = new Set(showBest ? frame?.newStops : []);
   const state = [run, ...tours.map(([, chromosome, color]) => chromosome.gen + color),
-    activeCity, [...recent].join(","), canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio];
+    snapshot, activeCity, [...recent].join(","), canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio];
   if (lastMapDraw?.length === state.length && lastMapDraw.every((previous, i) => previous === state[i])) return;
   lastMapDraw = state;
   const { ctx, width, height } = canvasContext("map");
@@ -271,9 +296,12 @@ function drawMap(frame) {
     ctx.stroke();
   }
 
+  if (snapshot) drawPopulationExploration(ctx, snapshot, pixel, width, height);
+
   const edges = new Map();
   const stops = new Map();
   const routeLabels = [];
+  if (snapshot) routeLabels.push("Population exploration at generation " + snapshot.generation + ". Rarer connections are brighter");
   for (const [name, chromosome, color] of tours) {
     const ids = [...chromosome.stops.keys()];
     routeLabels.push(name + ". " + (ids.map((id) => run.cities.get(id).name).join(", ") || "No cities discovered"));
@@ -342,6 +370,61 @@ function drawMap(frame) {
   const locations = !frame ? [...run.cities.values()].map((city) => city.name + ", " + city.state).join("; ") : "";
   canvas.setAttribute("aria-label", frame ? "Tour comparison. " + routeLabels.join(". ")
     : "Lower 48 challenge. All 48 locations. " + locations);
+}
+
+function countPopulationLinks(routes, cityCount) {
+  const counts = new Uint32Array(cityCount * cityCount);
+  for (const route of routes) {
+    if (route.length < 2) continue;
+    let previous = routeIndex(route.at(-1));
+    // A two-city round trip uses one undirected link twice. Count it once.
+    const edges = route.length === 2 ? 1 : route.length;
+    for (let i = 0; i < edges; i++) {
+      const current = routeIndex(route[i]);
+      counts[Math.min(previous, current) * cityCount + Math.max(previous, current)]++;
+      previous = current;
+    }
+  }
+  const links = [];
+  counts.forEach((count, key) => {
+    if (count) links.push({ key, count, from: Math.floor(key / cityCount), to: key % cityCount });
+  });
+  return links.sort((a, b) => b.count - a.count);
+}
+
+function drawPopulationExploration(ctx, snapshot, pixel, width, height) {
+  const ratio = window.devicePixelRatio || 1;
+  if (explorationLayer?.run !== run || explorationLayer.width !== width ||
+      explorationLayer.height !== height || explorationLayer.ratio !== ratio) {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * ratio));
+    canvas.height = Math.max(1, Math.round(height * ratio));
+    const layerContext = canvas.getContext("2d");
+    layerContext.setTransform(ratio, 0, 0, ratio, 0, 0);
+    explorationLayer = { run, width, height, ratio, canvas, layerContext, paths: new Map() };
+  }
+  const { canvas, layerContext, paths } = explorationLayer;
+  if (explorationLayer.snapshot !== snapshot) {
+    explorationLayer.snapshot = snapshot;
+    const links = countPopulationLinks(snapshot.routes, run.cityOrder.length);
+    // Dense populations can contain hundreds of distinct links. Keep their
+    // accumulated brightness below that of the highlighted tours.
+    const density = Math.sqrt(Math.min(1, 96 / links.length));
+    layerContext.clearRect(0, 0, width, height);
+    layerContext.strokeStyle = colors.exploration;
+    layerContext.lineWidth = 1;
+    for (const { key, count, from, to } of links) {
+      let path = paths.get(key);
+      if (!path) {
+        path = new Path2D();
+        trace(path, greatCircle(run.cityOrder[from], run.cityOrder[to], pixel));
+        paths.set(key, path);
+      }
+      layerContext.globalAlpha = density * (0.06 + 0.44 * (1 - (count / snapshot.routes.length) ** 0.35));
+      layerContext.stroke(path);
+    }
+  }
+  ctx.drawImage(canvas, 0, 0, width, height);
 }
 
 function drawMissingRings(points) {
@@ -587,6 +670,7 @@ function render() {
     $(id).disabled = Boolean(run.preview);
   }
   if (run.preview) {
+    $("explain-birth").hidden = true;
     $("generation").textContent = "—";
     $("total").textContent = "";
     $("record").textContent = "Run live to evolve a tour.";
@@ -615,6 +699,8 @@ function render() {
   $("total").textContent = "/ " + num.format(total);
   $("record").textContent = leaderMode ? "Showing this generation’s fittest individual"
     : "Best fitness recorded in generation " + num.format(frame.chromosome.gen);
+  $("explain-birth").hidden = leaderMode || !run.births.has(frame.chromosome.gen);
+  birthInspector.updateNavigation(run);
   $("fitness-label").textContent = leaderMode ? "Leader fitness" : "Best fitness";
   $("genome-title").textContent = leaderMode ? "Generation leader chromosome" : "Winning chromosome";
   $("timeline").max = run.frames.length;
@@ -725,6 +811,7 @@ function seek(next) {
 }
 
 function showRun(nextRun, name, frame = 0) {
+  birthInspector.hide();
   run = nextRun;
   index = frame;
   activeCity = undefined;
@@ -855,6 +942,7 @@ function startLiveRun() {
   $("live").classList.add("running");
   const incoming = newRun();
   incoming.total = settings.generationLimit;
+  incoming.experiment = settings.experiment;
   const mapLabel = settings.map === "states" ? " · Lower 48" : "";
   const description = option.textContent + mapLabel + " · seed " + settings.seed;
 
@@ -874,6 +962,7 @@ function startLiveRun() {
     try {
       if (data.type === "error") throw new Error(data.message);
       for (const row of data.rows) readRow(incoming, row);
+      if (data.birth) incoming.births.set(data.birth.generation, data.birth);
 
       if (incoming.frames.length) {
         if (run !== incoming) showRun(incoming, "Live · " + description);
@@ -987,7 +1076,7 @@ $("population-next").addEventListener("click", () => {
   scheduleRender();
 });
 
-for (const id of ["show-best", "show-leader", "show-optimal"]) {
+for (const id of ["show-best", "show-leader", "show-optimal", "show-exploration"]) {
   $(id).addEventListener("change", scheduleRender);
 }
 function highlightMapCity(event) {

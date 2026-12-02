@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="boundaries.js"></script>
   <script defer src="demo.js"></script>
+  <script defer src="birth-inspector.js"></script>
   <script defer src="viewer.js"></script>
 </head>
 <body>
@@ -98,10 +99,12 @@
             <li><label><input id="show-best" type="checkbox" checked><i class="line best-route"></i>Best so far</label></li>
             <li><label><input id="show-leader" type="checkbox" checked><i class="line"></i>Generation leader</label></li>
             <li id="map-optimal-legend" hidden><label><input id="show-optimal" type="checkbox" checked><i class="line shortest"></i>Optimal tour</label></li>
+            <li id="map-exploration-legend" hidden><label><input id="show-exploration" type="checkbox" checked><i class="line exploration"></i>Population exploration</label></li>
             <li><i class="dot"></i>Undiscovered</li>
             <li id="map-missing-legend" hidden><i class="missing-ring-key"></i>Missing from best tour</li>
             <li><i class="dot new"></i>New stop</li>
           </ul>
+          <span id="exploration-note" hidden></span>
           <a href="https://github.com/topojson/us-atlas" target="_blank" rel="noreferrer">U.S. Census boundaries</a>
         </div>
       </section>
@@ -111,6 +114,7 @@
           <h2>Generation</h2>
           <p><strong id="generation"></strong> <span id="total"></span></p>
           <p id="record"></p>
+          <button id="explain-birth" type="button" aria-controls="birth-inspector" hidden>Explain this improvement</button>
         </div>
         <div class="transport">
           <button id="restart" class="icon" type="button" aria-label="Go to first generation" title="Go to first generation">↤</button>
@@ -158,6 +162,37 @@
           </ul>
         </div>
       </aside>
+    </section>
+
+    <section id="birth-inspector" class="birth-inspector" aria-labelledby="birth-title" hidden>
+      <header class="birth-heading">
+        <div>
+          <h2 id="birth-title" tabindex="-1">How this tour evolved</h2>
+          <p id="birth-caption"></p>
+        </div>
+        <nav aria-label="Fitness records">
+          <button id="birth-previous" type="button">Previous record</button>
+          <button id="birth-next" type="button">Next record</button>
+          <button id="birth-close" type="button">Close</button>
+        </nav>
+      </header>
+      <div id="birth-stages" class="birth-stages" role="group" aria-label="Breeding steps"></div>
+      <p id="birth-explanation" aria-live="polite"></p>
+      <div id="birth-stats" class="birth-stats" aria-label="Parent and child fitness comparison"></div>
+      <p class="birth-guide">Each strand is one chromosome. Each three-letter block is a gene.</p>
+      <ul class="legend birth-legend">
+        <li><i class="birth-key neutral"></i>Non-city triplet</li>
+        <li><i class="birth-key expressed"></i>Expressed city</li>
+        <li><i class="birth-key repeated"></i>Duplicate</li>
+        <li><i class="birth-key changed"></i>Changed in this step</li>
+        <li class="birth-parent-key"><i class="birth-key parent-a"></i>Inherited from A</li>
+        <li class="birth-parent-key"><i class="birth-key parent-b"></i>Inherited from B</li>
+      </ul>
+      <div id="birth-overview" class="birth-overview" aria-hidden="true"></div>
+      <div id="birth-jumps" class="birth-jumps" aria-label="Jump to a triplet"></div>
+      <div id="birth-strands" class="birth-viewport" tabindex="0" aria-label="Aligned parent and child chromosome strands"></div>
+      <p id="birth-gene-detail">Focus a triplet to inspect it.</p>
+      <p id="birth-outcome" class="birth-outcome"></p>
     </section>
 
     <section class="genome" aria-labelledby="genome-title">
