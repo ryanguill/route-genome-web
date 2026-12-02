@@ -1,6 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
+const workerUrl = new URL("worker.js", document.currentScript.src);
 const num = new Intl.NumberFormat("en-US");
 const decimal = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const scientific = new Intl.NumberFormat("en-US", { notation: "scientific", maximumSignificantDigits: 3 });
@@ -978,7 +979,7 @@ function startLiveRun() {
 
   let worker;
   try {
-    worker = new Worker("./worker.js", { type: "module" });
+    worker = new Worker(workerUrl, { type: "module" });
   } catch (error) {
     setError(error.message);
     return;
@@ -1242,7 +1243,7 @@ async function showSelectedMap() {
     return;
   }
   try {
-    const worker = new Worker("./worker.js", { type: "module" });
+    const worker = new Worker(workerUrl, { type: "module" });
     previewWorker = worker;
     function fail(message) {
       if (worker !== previewWorker) return;
